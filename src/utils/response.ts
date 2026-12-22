@@ -16,13 +16,17 @@ import type { ApiResponse } from '../types/index.js'
  * @param {number} [statusCode=HTTP_STATUS.OK] - HTTP status code (default: 200)
  * @returns {Response} JSON response with success format
  */
-export const sendSuccess = <T>(ctx: Context, data: T, statusCode = HTTP_STATUS.OK) => {
-  return ctx.json<ApiResponse<T>>(
+export const sendSuccess = <T>(
+  ctx: Context,
+  data: T,
+  statusCode: number = HTTP_STATUS.OK
+) => {
+  return ctx.json(
     {
       success: true,
       data,
       timestamp: new Date()
-    },
+    } as ApiResponse<T>,
     statusCode as any
   )
 }
@@ -45,7 +49,7 @@ export const sendError = (
   code: string = 'INTERNAL_SERVER_ERROR',
   requestId: string = 'UNKNOWN'
 ) => {
-  return ctx.json<ApiResponse<null>>(
+  return ctx.json(
     {
       success: false,
       error: {
@@ -55,7 +59,7 @@ export const sendError = (
         requestId
       },
       timestamp: new Date()
-    },
+    } as ApiResponse<null>,
     statusCode as any
   )
 }
