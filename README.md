@@ -11,6 +11,7 @@ Unofficial REST API for Gaana. Rewritten in TypeScript on [Hono](https://hono.de
 - Env-configurable in-memory rate limiting, CORS, request/upstream timeouts, and JSON logging
 - Gaana stream decryption (AES-128-CBC) with HLS variant parsing
 - Multi-runtime Docker images and GHCR publishing
+- Vercel serverless deployment through `api/index.ts`
 
 ## Requirements
 
@@ -18,6 +19,7 @@ Unofficial REST API for Gaana. Rewritten in TypeScript on [Hono](https://hono.de
 - Node `>= 24.0.0` (native TypeScript execution)
 - Deno `>= 2.9.0` (native TypeScript execution)
 - Docker (optional)
+- Vercel CLI (optional, for local Vercel previews and deploys)
 
 ## Quick start
 
@@ -147,10 +149,33 @@ Empty values in `.env` are treated as unset and fall back to defaults. Invalid v
 - **Bun** uses `Bun.serve` and wires `requestIP` for client IP detection.
 - **Node** uses `@hono/node-server` on `node:http`.
 - **Deno** uses `Deno.serve`.
-- All three run the same `.ts` files through native type stripping, so the code sticks to erasable TypeScript syntax (`erasableSyntaxOnly`) and explicit `.ts` imports.
+- **Vercel** uses the Node.js runtime through the `api/index.ts` web handler and `vercel.json` catch-all rewrite.
+- All runtimes run the same `.ts` files through native type stripping or bundling, so the code sticks to erasable TypeScript syntax (`erasableSyntaxOnly`) and explicit `.ts` imports.
 - Stream URLs are decrypted on demand and returned directly; audio is not proxied. Gaana-hosted URLs expire (`expiresAt`).
 - Gaana's HLS media playlists and segments sit behind Akamai and reject requests without a browser-like `User-Agent` (browsers and HLS players send one automatically; native clients should set one).
 - Rate limit state is in-memory per process. For multi-instance deployments, use a single instance or add a shared limiter.
+
+## Vercel
+
+The repository is ready to deploy as a Vercel Function with no build step. `api/index.ts` exports the same Hono app as `src/index.ts`, and `vercel.json` rewrites every path to that handler, so `/health`, `/docs`, and `/api/v1/*` work at the root of the deployment.
+
+Test locally with the Vercel CLI:
+
+```bash
+npm i -g vercel
+vercel dev --local
+```
+
+Deploy with the CLI:
+
+```bash
+vercel deploy          # first deployment becomes production; later ones are previews
+vercel deploy --prod   # deploy to production
+```
+
+CLI deployments do not connect the GitHub repository. Import the repository in the Vercel dashboard only if you want automatic Git deployments. The included `vercel.json` selects the Other framework preset, skips the Bun AOT build, and uses the `bom1` region. Set optional environment variables such as `API_KEY`, `CORS_ORIGIN`, and `TRUST_PROXY=true` in the project settings. `HOST` and `PORT` are not used on Vercel.
+
+Rate limiting on Vercel uses `X-Forwarded-For` when `TRUST_PROXY=true`; without it, requests share the fallback client key. Like other multi-instance deployments, rate limit buckets are per function instance and reset on cold starts, so use `API_KEY` or add a shared limiter if you need stronger protection.
 
 ## Docker
 
