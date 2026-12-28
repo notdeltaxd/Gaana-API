@@ -1,45 +1,43 @@
 {
   "name": "gaana-api",
-  "version": "1.0.0",
-  "description": "Production-ready Gaana API built with Bun, Hono & TypeScript",
+  "version": "3.0.0",
+  "private": true,
+  "description": "Unofficial Gaana REST API",
   "type": "module",
-  "main": "dist/index.js",
+  "license": "AGPL-3.0-or-later",
+  "author": "notdeltaxd (https://github.com/notdeltaxd)",
   "repository": {
     "type": "git",
     "url": "https://github.com/notdeltaxd/Gaana-API.git"
   },
-  "homepage": "https://github.com/notdeltaxd/Gaana-API",
-  "keywords": [
-    "gaana",
-    "api",
-    "music",
-    "streaming",
-    "hono",
-    "bun",
-    "typescript",
-    "rest-api"
-  ],
-  "author": "notdeltaxd",
-  "license": "Apache-2.0",
+  "engines": {
+    "bun": ">=1.5.0",
+    "node": ">=24.0.0",
+    "deno": ">=2.9.0"
+  },
   "scripts": {
-    "dev": "bun run --hot src/index.ts",
-    "build": "tsc",
-    "start": "bun run dist/index.js",
-    "test": "vitest",
-    "test:coverage": "vitest --coverage",
-    "lint": "tsc --noEmit",
-    "format": "prettier --write \"src/**/*.ts\""
+    "start": "bun src/index.ts",
+    "start:node": "node src/index.ts",
+    "start:deno": "deno run --allow-net --allow-env --allow-read src/index.ts",
+    "dev": "bun --watch src/index.ts",
+    "build": "bun build --compile --aot --minify src/index.ts --outfile dist/gaana-api",
+    "check": "bun check",
+    "lint": "bun lint --no-script",
+    "format": "bun fmt --no-script",
+    "format:check": "bun fmt --no-script --check",
+    "test": "bun test ./tests",
+    "test:live": "RUN_LIVE_TESTS=1 bun test ./tests/live.test.ts",
+    "verify": "bun check && bun lint --no-script && bun fmt --no-script --check && bun test ./tests"
   },
   "dependencies": {
-    "@hono/node-server": "^1.19.6",
-    "hono": "^4.10.5",
-    "zod": "^4.1.12"
+    "@hono/node-server": "^2.2.0",
+    "@hono/zod-openapi": "^1.7.1",
+    "@scalar/hono-api-reference": "^0.12.34",
+    "hono": "^5.0.6",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@types/bun": "^1.3.2",
-    "@types/node": "^24.10.1",
-    "prettier": "^3.6.2",
-    "typescript": "^5.9.3",
-    "vitest": "^4.0.8"
+    "@types/bun": "^1.5.0",
+    "@types/node": "^26.6.12"
   }
 }
