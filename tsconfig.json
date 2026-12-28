@@ -15,5 +15,5 @@
     "skipLibCheck": true,
     "types": ["bun", "node"]
   },
-  "include": ["src", "tests"]
+  "include": ["src", "api", "tests"]
 }
