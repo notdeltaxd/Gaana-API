@@ -1,0 +1,70 @@
+name: CI
+
+on:
+  push:
+    branches: [v1, main, dev]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.5.0
+      - run: bun install --frozen-lockfile
+      - run: bun run verify
+      - run: bun run build
+
+  runtime-smoke:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        runtime: [bun, node, deno]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.5.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: "2.9.8"
+      - run: bun install --frozen-lockfile
+      - name: Smoke test
+        env:
+          PORT: "3000"
+          RATE_LIMIT_ENABLED: "false"
+          LOG_LEVEL: "silent"
+        run: |
+          case "${{ matrix.runtime }}" in
+            bun) bun src/index.ts & ;;
+            node) node src/index.ts & ;;
+            deno) deno run --allow-net --allow-env --allow-read src/index.ts & ;;
+          esac
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+
+          ok=0
+          for _ in $(seq 1 40); do
+            if curl -fsS http://127.0.0.1:3000/health > /tmp/health.json; then
+              ok=1
+              break
+            fi
+            sleep 0.25
+          done
+          test "$ok" = "1"
+          grep -q '"status":"ok"' /tmp/health.json
+          curl -fsS http://127.0.0.1:3000/openapi.json | grep -q '"/api/v1/search"'

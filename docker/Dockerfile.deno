@@ -1,0 +1,18 @@
+FROM oven/bun:1.5.0-alpine AS deps
+
+WORKDIR /app
+COPY package.json bun.lock ./
+RUN bun install --frozen-lockfile --production
+
+FROM denoland/deno:2.9.8
+
+WORKDIR /app
+ENV NODE_ENV=production
+ENV HOST=0.0.0.0
+ENV PORT=3000
+COPY --from=deps --chown=deno:deno /app/node_modules ./node_modules
+COPY --chown=deno:deno package.json LICENSE NOTICE ./
+COPY --chown=deno:deno src ./src
+USER deno
+EXPOSE 3000
+CMD ["run", "--allow-net", "--allow-env", "--allow-read", "src/index.ts"]

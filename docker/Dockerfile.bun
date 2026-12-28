@@ -1,0 +1,22 @@
+FROM oven/bun:1.5.0-alpine AS build
+
+WORKDIR /app
+COPY package.json bun.lock ./
+RUN bun install --frozen-lockfile --production
+COPY tsconfig.json ./
+COPY src ./src
+RUN bun build --compile --aot --minify src/index.ts --outfile /app/gaana-api
+
+FROM alpine:3.22
+
+RUN apk add --no-cache ca-certificates libstdc++ libgcc \
+  && addgroup -S app \
+  && adduser -S app -G app
+COPY --from=build /app/gaana-api /usr/local/bin/gaana-api
+COPY LICENSE NOTICE /usr/share/licenses/gaana-api/
+USER app
+ENV NODE_ENV=production
+ENV HOST=0.0.0.0
+ENV PORT=3000
+EXPOSE 3000
+CMD ["gaana-api"]

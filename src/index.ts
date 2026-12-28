@@ -1,126 +1,164 @@
-/**
- * @fileoverview Main application entry point and Hono app configuration.
- * Sets up middleware, routes, and error handling for the Gaana API.
- * @module index
- */
+import { serve as serveNode } from "@hono/node-server";
+import { createApp } from "./app.ts";
+import { detectRuntime } from "./version.ts";
 
-import { Hono } from 'hono'
-import { applyCommonMiddleware, authMiddleware } from './middleware/index.js'
-import router from './routes/index.js'
-import { showBanner } from './utils/banner.js'
-import { gaanaService } from './services/instances.js'
-
-/**
- * Standard credits information.
- */
-const creditsInfo = {
-  project: 'Unofficial Gaana API',
-  author: 'notdeltaxd',
-  repository: 'https://github.com/notdeltaxd/Gaana-API',
-  license: 'Apache-2.0',
-  notice: 'Please retain attribution when using this project.'
+interface BunServer {
+  port?: number;
+  stop(closeActiveConnections?: boolean): void | Promise<void>;
 }
 
-/**
- * API application instance mounted at /api.
- */
-const apiApp = new Hono()
-applyCommonMiddleware(apiApp)
-apiApp.use('*', authMiddleware)
+interface BunRuntime {
+  serve(options: {
+    port: number;
+    hostname: string;
+    fetch: (
+      request: Request,
+      server: { requestIP(request: Request): { address?: string } | null },
+    ) => Response | Promise<Response>;
+  }): BunServer;
+}
 
-/**
- * Credits endpoint - Attribution information.
- * @route GET /api/credits
- */
-apiApp.get('/credits', (c) => c.json(gaanaService.formatResponse(creditsInfo)))
+interface DenoServer {
+  shutdown(): Promise<void>;
+}
 
-/**
- * Root API endpoint - Documentation and information.
- * @route GET /api
- */
-apiApp.get('/', (c) => {
-  return c.json(gaanaService.formatResponse({
-    message: 'Welcome to the Unofficial Gaana API',
-    status: 'online',
-    endpoints: {
-      search: {
-        global: '/api/search?q={query}&limit={n}',
-        songs: '/api/search/songs?q={query}&limit={n}',
-        albums: '/api/search/albums?q={query}&limit={n}',
-        playlists: '/api/search/playlists?q={query}&limit={n}',
-        artists: '/api/search/artists?q={query}&limit={n}'
-      },
-      details: {
-        song: '/api/songs/{seokey}',
-        album: '/api/albums/{seokey}',
-        playlist: '/api/playlists/{seokey}',
-        artist: '/api/artists/{seokey}',
-        lyrics: '/api/lyrics/{seokey}'
-      },
-      browse: {
-        trending: '/api/trending?language={hi,en}&limit={n}',
-        charts: '/api/charts?limit={n}',
-        newReleases: '/api/new-releases?language={hi,en}&page={n}',
-        albumList: '/api/album-list?language={hindi,punjabi...}&page={n}',
-        lyricsList: '/api/lyrics?page={n}'
-      },
-      media: {
-        stream: '/api/stream/{track_id}?quality={low,medium,high}'
-      },
-      system: {
-        health: '/api/health',
-        credits: '/api/credits'
+interface DenoRuntime {
+  serve(
+    options: {
+      port: number;
+      hostname: string;
+      onListen?: (address: { port: number }) => void;
+    },
+    handler: (
+      request: Request,
+      info?: { remoteAddr?: { hostname?: string } },
+    ) => Response | Promise<Response>,
+  ): DenoServer;
+  addSignalListener(signal: string, listener: () => void): void;
+  exit(code: number): never;
+}
+
+interface ProcessRuntime {
+  once(event: string, listener: () => void): void;
+  exitCode?: number;
+}
+
+const globals = globalThis as {
+  Bun?: BunRuntime;
+  Deno?: DenoRuntime;
+  process?: ProcessRuntime;
+};
+
+const { app, config, logger } = createApp();
+const runtime = detectRuntime();
+
+async function main(): Promise<void> {
+  if (globals.Bun) {
+    const server = globals.Bun.serve({
+      port: config.port,
+      hostname: config.host,
+      fetch: (request, bunServer) =>
+        app.fetch(request, {
+          requestIP: (input: Request) => bunServer.requestIP(input),
+        }),
+    });
+    logger.info("server listening", {
+      runtime,
+      host: config.host,
+      port: server.port ?? config.port,
+      env: config.nodeEnv,
+    });
+
+    let closing = false;
+    const shutdown = async (signal: string) => {
+      if (closing) {
+        return;
       }
+      closing = true;
+      logger.info("shutting down", { signal });
+      await server.stop();
+    };
+    process?.once?.("SIGINT", () => void shutdown("SIGINT"));
+    process?.once?.("SIGTERM", () => void shutdown("SIGTERM"));
+    return;
+  }
+
+  if (globals.Deno) {
+    const deno = globals.Deno;
+    const server = deno.serve(
+      {
+        port: config.port,
+        hostname: config.host,
+        onListen: ({ port }) => {
+          logger.info("server listening", {
+            runtime,
+            host: config.host,
+            port,
+            env: config.nodeEnv,
+          });
+        },
+      },
+      (request, info) =>
+        app.fetch(request, {
+          requestIP: () => ({ address: info?.remoteAddr?.hostname }),
+        }),
+    );
+
+    let closing = false;
+    const shutdown = async (signal: string) => {
+      if (closing) {
+        return;
+      }
+      closing = true;
+      logger.info("shutting down", { signal });
+      await server.shutdown();
+    };
+    deno.addSignalListener("SIGINT", () => void shutdown("SIGINT"));
+    deno.addSignalListener("SIGTERM", () => void shutdown("SIGTERM"));
+    return;
+  }
+
+  const server = serveNode(
+    {
+      fetch: app.fetch,
+      port: config.port,
+      hostname: config.host,
+    },
+    (info) => {
+      logger.info("server listening", {
+        runtime,
+        host: config.host,
+        port: info.port,
+        env: config.nodeEnv,
+      });
+    },
+  );
+
+  let closing = false;
+  const shutdown = (signal: string) => {
+    if (closing) {
+      return;
     }
-  }))
-})
-
-// Register all REST API routes
-apiApp.route('', router)
-
-/**
- * Main application instance.
- */
-const app = new Hono()
-applyCommonMiddleware(app)
-
-/**
- * Root endpoint handler.
- * Shows API information and directs users to /api
- */
-app.get('/', (c) => {
-  return c.json(gaanaService.formatResponse({
-    message: '🎵 Unofficial Gaana API is online!',
-    note: 'All API endpoints are available at /api',
-    quickStart: 'Visit /api to see all available endpoints'
-  }))
-})
-
-/**
- * Credits endpoint for root app.
- */
-app.get('/credits', (c) => c.json(gaanaService.formatResponse(creditsInfo)))
-
-// Mount API app at /api
-app.route('/api', apiApp)
-
-/**
- * 404 Not Found handler.
- */
-app.notFound((ctx) => {
-  return ctx.json(
-    gaanaService.formatResponse({
-      error: 'Not found - check API documentation',
-      documentation: 'https://github.com/notdeltaxd/Gaana-API',
-      example: 'GET /api/search?q=despacito'
-    }),
-    404
-  )
-})
-
-// Show banner on startup
-if (process.env.VERCEL || (import.meta as any).main) {
-  showBanner()
+    closing = true;
+    logger.info("shutting down", { signal });
+    server.close((error) => {
+      if (error) {
+        logger.error("shutdown failed", { message: error.message });
+      }
+    });
+  };
+  globals.process?.once?.("SIGINT", () => shutdown("SIGINT"));
+  globals.process?.once?.("SIGTERM", () => shutdown("SIGTERM"));
 }
 
-export default app
+main().catch((error: unknown) => {
+  logger.error("server failed", {
+    message: error instanceof Error ? error.message : String(error),
+  });
+  if (globals.Deno) {
+    globals.Deno.exit(1);
+  }
+  if (globals.process) {
+    globals.process.exitCode = 1;
+  }
+});

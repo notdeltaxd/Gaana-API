@@ -1,0 +1,15 @@
+.git
+.github
+node_modules
+dist
+coverage
+archive
+references
+.opencode
+.claude
+.agents
+amzn-music
+.env
+.env.*
+*.log
+.DS_Store

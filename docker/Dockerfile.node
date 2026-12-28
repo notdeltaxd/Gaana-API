@@ -1,0 +1,19 @@
+FROM oven/bun:1.5.0-alpine AS deps
+
+WORKDIR /app
+COPY package.json bun.lock ./
+RUN bun install --frozen-lockfile --production
+
+FROM node:24-alpine
+
+RUN apk add --no-cache ca-certificates
+WORKDIR /app
+ENV NODE_ENV=production
+ENV HOST=0.0.0.0
+ENV PORT=3000
+COPY --from=deps --chown=node:node /app/node_modules ./node_modules
+COPY --chown=node:node package.json tsconfig.json LICENSE NOTICE ./
+COPY --chown=node:node src ./src
+USER node
+EXPOSE 3000
+CMD ["node", "src/index.ts"]
